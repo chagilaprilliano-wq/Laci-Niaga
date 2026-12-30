@@ -1,0 +1,70 @@
+name: Build APK tester
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - laciniaga-src.zip
+      - .github/workflows/build.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ekstrak sumber
+        run: |
+          test -f laciniaga-src.zip || { echo "::error::laciniaga-src.zip tidak ada di root repo"; exit 1; }
+          unzip -q laciniaga-src.zip -d app
+          test -f app/package.json || { echo "::error::package.json tidak ada di dalam zip (file harus di akar zip)"; exit 1; }
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install, tes, build web
+        working-directory: app
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build
+
+      - name: Siapkan proyek Android
+        working-directory: app
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          npx cap add android
+          node native/install.mjs
+          npx cap sync android
+
+      # Kunci debug disimpan di cache Actions (bukan di repo) supaya APK baru bisa menimpa yang lama.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+
+      - name: Build debug APK
+        working-directory: app/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LaciNiaga-APK
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
