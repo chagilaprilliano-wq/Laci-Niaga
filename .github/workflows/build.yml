@@ -1,4 +1,4 @@
-name: Build APK tester
+name: Build APK
 
 on:
   push:
@@ -7,6 +7,11 @@ on:
       - laciniaga-src.zip
       - .github/workflows/build.yml
   workflow_dispatch:
+    inputs:
+      terbitkan_rilis:
+        description: "Terbitkan APK rilis ke halaman Releases (publik). Hanya jalan bila 4 secret keystore sudah diisi."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -19,6 +24,8 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      ADA_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -68,3 +75,47 @@ jobs:
           name: LaciNiaga-APK
           path: app/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      # Bagian rilis: hanya jalan bila secret keystore sudah diisi. Keystore tidak pernah masuk repo.
+      - name: Build APK rilis bertanda tangan
+        if: env.ADA_KEYSTORE == 'true'
+        working-directory: app/android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for v in KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            test -n "${!v}" || { echo "::error::Secret $v belum diisi"; exit 1; }
+          done
+          ./gradlew assembleRelease --no-daemon
+          KS="$RUNNER_TEMP/rilis.keystore"; trap 'rm -f "$KS"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$KS"
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/rata.apk"
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$GITHUB_WORKSPACE/LaciNiaga.apk" "$RUNNER_TEMP/rata.apk"
+          "$BT/apksigner" verify --print-certs "$GITHUB_WORKSPACE/LaciNiaga.apk"
+
+      - uses: actions/upload-artifact@v7
+        if: env.ADA_KEYSTORE == 'true'
+        with:
+          name: LaciNiaga-APK-rilis
+          path: LaciNiaga.apk
+          if-no-files-found: error
+
+  terbitkan:
+    needs: apk
+    if: github.event_name == 'workflow_dispatch' && inputs.terbitkan_rilis
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: LaciNiaga-APK-rilis
+      - name: Buat Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "build-${{ github.run_number }}" LaciNiaga.apk --repo "$GITHUB_REPOSITORY" --title "Laci Niaga build ${{ github.run_number }}" --notes "APK rilis bertanda tangan."
