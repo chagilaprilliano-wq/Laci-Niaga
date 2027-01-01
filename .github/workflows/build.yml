@@ -76,6 +76,11 @@ jobs:
           path: app/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
+      # AAB untuk Play Store. Selalu dibangun supaya ketahuan kalau rusak; ditandatangani bila secret ada.
+      - name: Build AAB rilis
+        working-directory: app/android
+        run: ./gradlew bundleRelease --no-daemon
+
       # Bagian rilis: hanya jalan bila secret keystore sudah diisi. Keystore tidak pernah masuk repo.
       - name: Build APK rilis bertanda tangan
         if: env.ADA_KEYSTORE == 'true'
@@ -97,6 +102,15 @@ jobs:
           "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/rata.apk"
           "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$GITHUB_WORKSPACE/LaciNiaga.apk" "$RUNNER_TEMP/rata.apk"
           "$BT/apksigner" verify --print-certs "$GITHUB_WORKSPACE/LaciNiaga.apk"
+          jarsigner -keystore "$KS" -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD -sigalg SHA256withRSA -digestalg SHA-256 -signedjar "$GITHUB_WORKSPACE/LaciNiaga.aab" app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
+          jarsigner -verify "$GITHUB_WORKSPACE/LaciNiaga.aab" | grep -q "jar verified"
+
+      - uses: actions/upload-artifact@v7
+        if: env.ADA_KEYSTORE == 'true'
+        with:
+          name: LaciNiaga-AAB-PlayStore
+          path: LaciNiaga.aab
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
         if: env.ADA_KEYSTORE == 'true'
