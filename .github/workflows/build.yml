@@ -119,9 +119,10 @@ jobs:
           KS="$RUNNER_TEMP/rilis.keystore"; trap 'rm -f "$KS"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$KS"
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-          "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/rata.apk"
+          "$BT/zipalign" -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/rata.apk"
           "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$GITHUB_WORKSPACE/LaciNiaga.apk" "$RUNNER_TEMP/rata.apk"
           "$BT/apksigner" verify --print-certs "$GITHUB_WORKSPACE/LaciNiaga.apk"
+          "$BT/zipalign" -c -P 16 4 "$GITHUB_WORKSPACE/LaciNiaga.apk"; echo "APK rilis rata 16KB: OK"
           jarsigner -keystore "$KS" -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD -sigalg SHA256withRSA -digestalg SHA-256 -signedjar "$GITHUB_WORKSPACE/LaciNiaga.aab" app/build/outputs/bundle/release/app-release.aab "$KEY_ALIAS"
           jarsigner -verify "$GITHUB_WORKSPACE/LaciNiaga.aab" | grep -q "jar verified"
 
