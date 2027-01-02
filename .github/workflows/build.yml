@@ -76,6 +76,26 @@ jobs:
           path: app/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
+      # Cek syarat Google Play pada APK jadi: target API, izin, dan halaman memori 16 KB.
+      - name: Audit syarat Play Store
+        working-directory: app/android
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$BT/aapt2" dump badging "$APK" | grep -E "^(package|sdkVersion|targetSdkVersion|uses-permission)" | tee /tmp/badging.txt
+          T=$(sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p" /tmp/badging.txt)
+          [ "$T" -ge 36 ] || { echo "::error::target API $T di bawah 36"; exit 1; }
+          ! grep -E "LOCATION|READ_CONTACTS|SMS|CALL_LOG|MANAGE_EXTERNAL|READ_MEDIA|QUERY_ALL" /tmp/badging.txt || { echo "::error::ada izin sensitif"; exit 1; }
+          "$BT/zipalign" -c -P 16 4 "$APK" && echo "zipalign 16KB: OK"
+          rm -rf /tmp/so && unzip -q "$APK" 'lib/arm64-v8a/*.so' 'lib/x86_64/*.so' -d /tmp/so
+          GAGAL=0
+          for f in /tmp/so/lib/*/*.so; do
+            A=$(readelf -lW "$f" | awk '$1=="LOAD"{print $NF}' | sort -u | head -1)
+            if [ $((A)) -ge 16384 ]; then echo "16KB OK  $A ${f#/tmp/so/}"; else echo "16KB GAGAL $A ${f#/tmp/so/}"; GAGAL=1; fi
+          done
+          [ "$GAGAL" = 0 ] || { echo "::error::ada pustaka native belum 16 KB"; exit 1; }
+
       # AAB untuk Play Store. Selalu dibangun supaya ketahuan kalau rusak; ditandatangani bila secret ada.
       - name: Build AAB rilis
         working-directory: app/android

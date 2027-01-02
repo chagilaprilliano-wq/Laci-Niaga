@@ -1,6 +1,6 @@
 # Kebijakan Privasi Laci Niaga
 
-Berlaku sejak 1 Januari 2027. Pengembang: TAVUNI.
+Berlaku sejak 2 Januari 2027. Pengembang: TAVUNI.
 
 Laci Niaga adalah aplikasi kasir, stok, dan catatan usaha yang bekerja tanpa internet. Aplikasi ini tidak memakai akun, iklan, atau pelacak, dan **pengembang tidak menerima data apa pun dari Anda**.
 
@@ -8,13 +8,12 @@ Laci Niaga adalah aplikasi kasir, stok, dan catatan usaha yang bekerja tanpa int
 
 - Data usaha: produk, transaksi, kasbon, pesanan, shift, bahan, dan gaji.
 - Data orang yang Anda isi: nama dan nomor WhatsApp pelanggan, nama dan PIN pegawai.
-- Foto selfie dan lokasi saat absen pegawai.
+- Jam absen pegawai, dan foto selfie bila pemilik menyalakannya.
 - Logo toko, QRIS, dan pengaturan.
 
 ## Izin aplikasi
 
-- **Kamera**: selfie absen dan memindai barcode.
-- **Lokasi**: mencatat tempat absen.
+- **Kamera**: memindai barcode, dan selfie absen bila dinyalakan. Foto tidak dipakai untuk pengenalan wajah.
 - **Bluetooth**: mencetak ke printer thermal.
 - **Penyimpanan** (Android 10 ke bawah): menyimpan cadangan otomatis.
 
